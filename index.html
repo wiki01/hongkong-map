@@ -724,6 +724,12 @@ svg.leaflet-image-layer.leaflet-interactive path {
   .stay button { margin-left:auto; flex:none; border:0; border-radius:999px; padding:8px 12px; background:#fff; color:#1d2327; font-size:12.5px; font-weight:600; cursor:pointer; }
   html:not(.js) .stay button { display:none; }
   .hpin { width:34px; height:34px; border-radius:8px; background:#1d2327; border:2px solid #fff; box-shadow:0 1px 5px rgba(0,0,0,.5); display:grid; place-items:center; color:#fff; font-size:17px; }
+  .gctl { display:flex; flex-direction:column; gap:6px; }
+  .gctl button { min-width:44px; height:40px; padding:0 10px; border:0; border-radius:8px; background:#fff; color:#1d2327; font:600 13px/1 inherit; font-family:inherit; box-shadow:0 1px 5px rgba(0,0,0,.35); cursor:pointer; white-space:nowrap; }
+  .gctl button.on { background:#1a73e8; color:#fff; }
+  .gctl button.sub { height:32px; font-size:11.5px; font-weight:500; }
+  .me { width:18px; height:18px; border-radius:50%; background:#1a73e8; border:3px solid #fff; box-shadow:0 0 0 2px rgba(26,115,232,.35), 0 1px 4px rgba(0,0,0,.4); }
+  .toast { position:absolute; z-index:600; left:50%; bottom:28px; transform:translateX(-50%); background:rgba(29,35,39,.92); color:#fff; font-size:12.5px; padding:7px 12px; border-radius:8px; max-width:86%; text-align:center; display:none; }
   .note { font-size:11.5px; color:var(--muted); margin:14px 4px 0; line-height:1.5; }
   .offline { display:none; position:absolute; z-index:500; left:50%; top:10px; transform:translateX(-50%); background:#1d2327; color:#fff; font-size:12px; padding:5px 10px; border-radius:6px; }
   #mapwrap { position:relative; height:100%; }
@@ -754,7 +760,7 @@ svg.leaflet-image-layer.leaflet-interactive path {
 <div class="stay"><span style="font-size:20px">🏨</span><div><b>숙소 · Best Western Hotel Harbour View</b><br><small>239 Queen's Rd W, 사이잉푼 · MTR 사이잉푼역 A1 출구 바로 앞</small></div><button id="stayBtn" type="button">지도에서 보기</button></div>
 <main>
   <div id="list"></div>
-  <div id="mapwrap"><div id="map"></div><div class="offline" id="off">오프라인 — 지도 배경은 인터넷 연결 시 표시</div></div>
+  <div id="mapwrap"><div id="map"></div><div class="toast" id="toast"></div><div class="offline" id="off">오프라인 — 지도 배경은 인터넷 연결 시 표시</div></div>
 </main>
 <script>
 // Wikimedia Commons 사진 (작가·라이선스는 각 사진의 Commons 페이지 기준)
@@ -980,7 +986,7 @@ function render() {
     });
   });
   const n = document.createElement("div"); n.className = "note";
-  n.innerHTML = "사진은 Wikimedia Commons 자료이며 작가·라이선스는 각 핀의 팝업에 표시됩니다.<br>운영시간·입장료·휴관일은 바뀔 수 있으니 방문 전 공식 사이트에서 확인하세요.<br>'▶ 영상' 표시는 유튜브 「칭찬받는 홍콩 여행 코스 총정리」(윤 제주삶)에서 소개된 곳이며, 누르면 해당 장면으로 이동합니다.<br>'Day' 표시는 4일 여행 일정 예시입니다.";
+  n.innerHTML = "사진은 Wikimedia Commons 자료이며 작가·라이선스는 각 핀의 팝업에 표시됩니다.<br>운영시간·입장료·휴관일은 바뀔 수 있으니 방문 전 공식 사이트에서 확인하세요.<br>'▶ 영상' 표시는 유튜브 「칭찬받는 홍콩 여행 코스 총정리」(윤 제주삶)에서 소개된 곳이며, 누르면 해당 장면으로 이동합니다.<br>📍 내 위치·이동 경로는 이 휴대폰 브라우저에만 저장되고 어디로도 전송되지 않아요. 화면을 켜고 이 페이지를 열어 둔 동안만 기록돼요.<br>'Day' 표시는 4일 여행 일정 예시입니다.";
   list.appendChild(n);
 
   markers.forEach((m, i) => { if (visible(PLACES[i])) { if (!map.hasLayer(m)) m.addTo(map); shown.push(m); } else map.removeLayer(m); });
@@ -1032,6 +1038,74 @@ document.getElementById("stayBtn").onclick = () => {
 const off = document.getElementById("off");
 function net() { off.style.display = navigator.onLine ? "none" : "block"; }
 addEventListener("online", net); addEventListener("offline", net); net();
+
+/* ---------- 내 위치 · 이동 경로 (기기 안에만 저장, 어디로도 전송하지 않음) ---------- */
+{
+  const KEY = "hk-trail-v1";
+  const toastEl = document.getElementById("toast");
+  let toastT;
+  const toast = (t, ms = 3500) => { toastEl.textContent = t; toastEl.style.display = "block"; clearTimeout(toastT); toastT = setTimeout(() => toastEl.style.display = "none", ms); };
+  let trail = [];
+  try { trail = JSON.parse(localStorage.getItem(KEY) || "[]"); } catch (e) { trail = []; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(trail.slice(-5000))); } catch (e) {} };
+  const line = L.polyline(trail.map(p => [p[0], p[1]]), { color:"#1a73e8", weight:4, opacity:.75 }).addTo(map);
+  const meMarker = L.marker([0, 0], { interactive:false, zIndexOffset:2000, icon:L.divIcon({ className:"", iconSize:[18,18], iconAnchor:[9,9], html:'<div class="me"></div>' }) });
+  const acc = L.circle([0, 0], { radius:1, color:"#1a73e8", weight:1, fillOpacity:.12, interactive:false });
+  let watchId = null, follow = true, first = true;
+
+  const dist = (a, b) => map.distance(a, b);
+  function onPos(pos) {
+    const ll = [pos.coords.latitude, pos.coords.longitude];
+    if (!map.hasLayer(meMarker)) { meMarker.addTo(map); acc.addTo(map); }
+    meMarker.setLatLng(ll); acc.setLatLng(ll).setRadius(pos.coords.accuracy || 10);
+    if (follow || first) map.setView(ll, Math.max(map.getZoom(), first ? 16 : map.getZoom()));
+    if (first) { toast("내 위치를 찾았어요. 이동하면 파란 선으로 기록돼요."); first = false; }
+    const last = trail[trail.length - 1];
+    if ((pos.coords.accuracy || 999) <= 60 && (!last || dist(last, ll) >= 15)) {
+      trail.push([+ll[0].toFixed(6), +ll[1].toFixed(6), Date.now()]); line.addLatLng(ll); save();
+    }
+  }
+  function onErr(e) {
+    if (e.code === 1) toast("위치 권한이 거부됐어요. 브라우저 설정에서 이 사이트의 위치 권한을 허용해 주세요.", 6000);
+    else toast("위치를 가져오지 못했어요. 잠시 후 다시 시도해 주세요.");
+    stop();
+  }
+  function start() {
+    if (!("geolocation" in navigator)) return toast("이 브라우저는 위치 기능을 지원하지 않아요.");
+    first = true; follow = true;
+    watchId = navigator.geolocation.watchPosition(onPos, onErr, { enableHighAccuracy:true, maximumAge:5000, timeout:20000 });
+    btn.classList.add("on"); btn.textContent = "📍 추적 중"; toast("위치 찾는 중…");
+  }
+  function stop() {
+    if (watchId !== null) navigator.geolocation.clearWatch(watchId);
+    watchId = null; btn.classList.remove("on"); btn.textContent = "📍 내 위치";
+  }
+  map.on("dragstart", () => { if (watchId !== null) follow = false; });
+
+  const Ctl = L.Control.extend({ options:{ position:"topright" }, onAdd() {
+    const d = L.DomUtil.create("div", "gctl");
+    d.innerHTML = '<button type="button" id="geoBtn">📍 내 위치</button><button type="button" class="sub" id="trailFit">경로 보기</button><button type="button" class="sub" id="trailClr">경로 지우기</button>';
+    L.DomEvent.disableClickPropagation(d); return d; } });
+  new Ctl().addTo(map);
+  const btn = document.getElementById("geoBtn");
+  btn.onclick = () => {
+    if (watchId === null) return start();
+    if (!follow) { follow = true; map.setView(meMarker.getLatLng(), Math.max(map.getZoom(), 16)); toast("다시 내 위치를 따라가요."); return; }
+    stop(); toast("위치 추적을 멈췄어요. 지금까지의 경로는 남아 있어요.");
+  };
+  document.getElementById("trailFit").onclick = () => {
+    if (trail.length < 2) return toast("아직 기록된 경로가 없어요. 📍 내 위치를 켜고 이동해 보세요.");
+    map.fitBounds(line.getBounds().pad(0.15));
+    const d0 = new Date(trail[0][2]), km = trail.reduce((s, p, i) => i ? s + dist(trail[i-1], p) : 0, 0) / 1000;
+    toast(`${d0.getMonth()+1}/${d0.getDate()}부터 기록 · 약 ${km.toFixed(1)}km`);
+  };
+  const clr = document.getElementById("trailClr");
+  clr.onclick = () => {
+    if (clr.dataset.sure !== "1") { clr.dataset.sure = "1"; clr.textContent = "한 번 더 누르면 삭제"; setTimeout(() => { clr.dataset.sure = ""; clr.textContent = "경로 지우기"; }, 3000); return; }
+    trail = []; line.setLatLngs([]); save(); clr.dataset.sure = ""; clr.textContent = "경로 지우기"; toast("이동 경로를 지웠어요.");
+  };
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && watchId !== null) toast("다시 위치를 기록해요. 화면이 꺼져 있던 동안은 기록되지 않아요."); });
+}
 </script>
 </body>
 </html>
